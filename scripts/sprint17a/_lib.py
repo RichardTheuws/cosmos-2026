@@ -10,7 +10,7 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 
-ROOT = Path('/Users/richardtheuws/Documents/games/cosmos-cosmic-adventure-2026')
+ROOT = Path(__file__).resolve().parents[2]
 LOG_DIR = ROOT / 'scripts/sprint17a/_logs'
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -35,7 +35,7 @@ DNA_TAIL = (
 
 def load_env() -> dict:
     env = {}
-    with open(Path.home() / 'Documents/games/.env') as f:
+    with open(ROOT.parent / '.env') as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith('#') or '=' not in line:
@@ -51,7 +51,7 @@ MESHY_KEY = ENV.get('MESHY_STUDIO_API_KEY')
 assert FAL_KEY, 'FAL_AI_KEY missing'
 assert MESHY_KEY, 'MESHY_STUDIO_API_KEY missing'
 
-MESHY_BASE = 'https://api.meshy.ai/openapi'
+MESHY_BASE = 'https://api.meshy.ai/openapi/v2'
 
 
 def http_post_json(url: str, headers: dict, body: dict, timeout: int = 90) -> dict:
@@ -149,32 +149,32 @@ def meshy_headers() -> dict:
     }
 
 
-def meshy_submit_image_to_3d(image_url: str, art_style: str = 'realistic',
+def meshy_submit_image_to_3d(image_url: str,
                              target_polycount: int = 22000,
-                             texture_resolution: int = 2048,
-                             symmetry_mode: str = 'auto') -> str:
+                             texture_resolution: str = '2k',
+                             ai_model: str = 'meshy-7.5') -> str:
     body = {
         'image_url': image_url,
-        'art_style': art_style,
+        'ai_model': ai_model,
         'should_remesh': True,
         'should_texture': True,
+        'texture_model': 'meshy-7',
         'enable_pbr': True,
-        'symmetry_mode': symmetry_mode,
         'target_polycount': target_polycount,
         'texture_resolution': texture_resolution,
     }
     res = http_post_json(
-        f'{MESHY_BASE}/v1/image-to-3d',
+        f'{MESHY_BASE}/image-to-3d',
         meshy_headers(),
         body,
     )
-    return res['result']
+    return res['id']
 
 
 def meshy_poll(task_id: str, label: str, max_polls: int = 240, sleep_s: float = 5.0) -> dict | None:
     last = ''
     for i in range(max_polls):
-        s = http_get_json(f'{MESHY_BASE}/v1/image-to-3d/{task_id}', meshy_headers())
+        s = http_get_json(f'{MESHY_BASE}/tasks/{task_id}', meshy_headers())
         st = s.get('status', '')
         if st != last:
             prog = s.get('progress', '?')

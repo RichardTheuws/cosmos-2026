@@ -23,15 +23,13 @@ if __name__ == '__main__':
                             'error': res})
             continue
 
-        glb_url = res.get('model_urls', {}).get('glb')
-        thumb_url = res.get('thumbnail_url')
+        glb_url = res['output']['model_urls'].get('glb')
+        thumb_url = res['output'].get('thumbnail_url')
         credits = res.get('consumed_credits')
         # extract per-axis stats if available
         stats_meta = {
-            'video_url': res.get('video_url'),
-            'art_style': res.get('art_style'),
             'consumed_credits': credits,
-            'poly_count': res.get('poly_count'),  # may be None
+            'poly_count': res['output'].get('face_count'),
         }
         glb_path = CASE_STUDY / f'cosmo-{label}.glb'
         thumb_path = CASE_STUDY / f'cosmo-{label}-thumb.png'

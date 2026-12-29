@@ -4,6 +4,15 @@ Alle wijzigingen volgen [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 De `/updates/` pagina wordt automatisch uit dit bestand gegenereerd via `npm run updates:build`.
 
+## [2.10.9] — 2026-12-29 — Meshy scripts on API v2
+
+### Changed
+- **3D scripts** (`sprint15a`, `sprint16b`, `sprint17a`) create models and rigs through Meshy API v2 and read tasks from `/openapi/v2/tasks/<id>`. Meshy stops API v1 on 2027-03-15. Art styles, negative prompts and the separate refine step no longer exist there; the two attempts per sprint now differ only in polygon count.
+- **Paths**: these scripts find the project folder and the `.env` next to it by themselves.
+
+### Removed
+- `submit_refine` in `sprint16b/_lib.py`: nothing used it, and its endpoint is going away.
+
 ## [2.10.8] — 2026-11-10 — Oude verwijzingen uit de werkdocumenten
 
 ### Changed

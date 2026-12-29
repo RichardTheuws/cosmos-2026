@@ -2,7 +2,7 @@
 Sprint 17A — Track B step 1: image-to-3D from cleaned idle-breath pose.
 
 Input: public/assets/sprites/cosmo-pose-idle-breath.png
-Output: 2 attempts (A=realistic, B=sculpture) → glb/cosmo_<label>.glb
+Output: 2 attempts (A=22k, B=25k polygons; Meshy API v2 has no art styles) → glb/cosmo_<label>.glb
 
 This GLB is the un-rigged base mesh. Track B step 2 (Blender) adds bones.
 If idle-breath generation/cleanup failed, this falls back to Sprint 16B's
@@ -26,8 +26,8 @@ IDLE_HERO = ROOT / 'public/assets/sprites/cosmo-pose-idle-breath.png'
 EXISTING_GLB = ROOT / 'public/assets/3d/cosmo.glb'
 
 ATTEMPTS = [
-    {'label': 'A_realistic', 'art_style': 'realistic', 'target_polycount': 22000},
-    {'label': 'B_sculpture', 'art_style': 'sculpture', 'target_polycount': 25000},
+    {'label': 'A_realistic', 'target_polycount': 22000},
+    {'label': 'B_sculpture', 'target_polycount': 25000},
 ]
 
 
@@ -48,10 +48,7 @@ def main():
         try:
             tid = meshy_submit_image_to_3d(
                 image_url,
-                art_style=att['art_style'],
                 target_polycount=att['target_polycount'],
-                texture_resolution=2048,
-                symmetry_mode='auto',
             )
             print(f'  submitted {att["label"]} task_id={tid}')
             submitted.append({**att, 'task_id': tid})
@@ -68,8 +65,8 @@ def main():
         if not payload:
             results.append({**s, 'ok': False})
             continue
-        glb_url = payload.get('model_urls', {}).get('glb')
-        thumb_url = payload.get('thumbnail_url')
+        glb_url = payload['output']['model_urls'].get('glb')
+        thumb_url = payload['output'].get('thumbnail_url')
         if not glb_url:
             results.append({**s, 'ok': False, 'error': 'no glb url'})
             continue

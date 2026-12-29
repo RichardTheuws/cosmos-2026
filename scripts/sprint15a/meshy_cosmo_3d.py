@@ -3,7 +3,7 @@
 Sprint 15A — Meshy v6 Studio 3D Cosmo generation pipeline.
 
 Pipeline:
-  Route A: Text-to-3D preview -> verify DNA -> refine (texture) -> auto-rig -> animate
+  Route A: Text-to-3D (mesh + texture) -> verify DNA -> auto-rig -> animate
   Route B: Image-to-3D fallback using existing 2D reference
 
 DNA-eisen (anti-kawaii / chameleon-DNA):
@@ -34,8 +34,8 @@ from typing import Optional, Dict, Any
 
 # === Config ===
 MESHY_API_BASE = "https://api.meshy.ai/openapi/v2"
-ENV_FILE = Path.home() / "Documents" / "games" / ".env"
-PROJECT_ROOT = Path("/Users/richardtheuws/Documents/games/cosmos-cosmic-adventure-2026")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+ENV_FILE = PROJECT_ROOT.parent / ".env"
 ASSET_3D_DIR = PROJECT_ROOT / "public" / "assets" / "3d"
 CASE_STUDY_DIR = PROJECT_ROOT / "public" / "assets" / "case-study" / "cosmo-meshy-v15a"
 ASSET_3D_DIR.mkdir(parents=True, exist_ok=True)
@@ -56,12 +56,6 @@ COSMO_PROMPT = (
     "watercolor paper-grain texture, ink-aubergine ragged outline, "
     "small alien kid creature standing pose facing camera, "
     "slightly menacing watchful gaze"
-)
-
-NEGATIVE_PROMPT = (
-    "kawaii, chibi, Disney, Pixar, cute baby, manga, round eyes, sparkle eyes, "
-    "blush, eyelashes, two antennae, tail, lizard tail, fingers, claws, "
-    "human hands, fluorescent, neon, photoreal, 3D render"
 )
 
 TEXTURE_PROMPT = (
@@ -127,7 +121,7 @@ def download(url: str, dst: Path) -> int:
 
 def poll_task(task_id: str, key: str, label: str, timeout_sec: int = 900) -> dict:
     """Poll Meshy task until SUCCEEDED or FAILED. Returns full task dict."""
-    url = f"{MESHY_API_BASE}/text-to-3d/{task_id}"
+    url = f"{MESHY_API_BASE}/tasks/{task_id}"
     start = time.time()
     last_progress = -1
     while True:
@@ -162,102 +156,65 @@ def main():
     log_path = CASE_STUDY_DIR / "_pipeline_log.json"
     log: Dict[str, Any] = {"started_at": time.time(), "phases": []}
 
-    # === PHASE 1: Text-to-3D PREVIEW ===
-    print("\n=== PHASE 1: Text-to-3D PREVIEW (Cosmo DNA) ===", flush=True)
+    # === PHASE 1: Text-to-3D (mesh + texture in one task) ===
+    # Meshy API v2 has no preview/refine, negative_prompt, art_style or seed.
+    print("\n=== PHASE 1: Text-to-3D (Cosmo DNA) ===", flush=True)
     print(f"Prompt:\n  {COSMO_PROMPT[:200]}...", flush=True)
 
-    preview_payload = {
-        "mode": "preview",
+    payload = {
         "prompt": COSMO_PROMPT,
-        "negative_prompt": NEGATIVE_PROMPT,
-        "art_style": "realistic",
+        "ai_model": "meshy-7.5",
+        "should_remesh": True,  # without it 7.5 ignores topology and target_polycount
         "topology": "quad",
         "target_polycount": 12000,
-        "ai_model": "meshy-5",  # Meshy v5 (latest standard); falls back if invalid
-        "seed": 15042026,  # Sprint 15A reproducibility
-    }
-    preview_res = post(f"{MESHY_API_BASE}/text-to-3d", preview_payload, studio_key)
-    preview_id = preview_res.get("result")
-    if not preview_id:
-        sys.exit(f"FATAL: no preview task ID in response: {preview_res}")
-    print(f"Preview task: {preview_id}", flush=True)
-    log["phases"].append({"phase": "preview-submit", "task_id": preview_id, "payload": preview_payload})
-
-    preview_done = poll_task(preview_id, studio_key, "PREVIEW", timeout_sec=900)
-    log["phases"].append({"phase": "preview-done", "task_id": preview_id, "credits": preview_done.get("consumed_credits"), "result": {k: v for k, v in preview_done.items() if k != "model_urls"}})
-
-    # Save preview thumbnail + GLB
-    thumb_url = preview_done.get("thumbnail_url")
-    if thumb_url:
-        thumb_path = CASE_STUDY_DIR / "01-preview-thumbnail.png"
-        size = download(thumb_url, thumb_path)
-        print(f"  preview thumbnail: {thumb_path.name} ({size:,} bytes)", flush=True)
-
-    preview_glb_url = (preview_done.get("model_urls") or {}).get("glb")
-    if preview_glb_url:
-        preview_glb_path = CASE_STUDY_DIR / "02-preview.glb"
-        size = download(preview_glb_url, preview_glb_path)
-        print(f"  preview GLB: {preview_glb_path.name} ({size:,} bytes)", flush=True)
-        log["preview_glb_size"] = size
-
-    # === PHASE 2: REFINE (texture pass) ===
-    print("\n=== PHASE 2: Refine preview -> textured model ===", flush=True)
-    refine_payload = {
-        "mode": "refine",
-        "preview_task_id": preview_id,
+        "should_texture": True,
+        "texture_model": "meshy-7",
         "texture_prompt": TEXTURE_PROMPT,
         "enable_pbr": True,
-        "texture_richness": "high",
+        "target_formats": ["glb"],
     }
-    refine_res = post(f"{MESHY_API_BASE}/text-to-3d", refine_payload, studio_key)
-    refine_id = refine_res.get("result")
-    if not refine_id:
-        sys.exit(f"FATAL: no refine task ID in response: {refine_res}")
-    print(f"Refine task: {refine_id}", flush=True)
-    log["phases"].append({"phase": "refine-submit", "task_id": refine_id, "payload": refine_payload})
+    model_id = post(f"{MESHY_API_BASE}/text-to-3d", payload, studio_key)["id"]
+    print(f"Model task: {model_id}", flush=True)
+    log["phases"].append({"phase": "model-submit", "task_id": model_id, "payload": payload})
 
-    refine_done = poll_task(refine_id, studio_key, "REFINE", timeout_sec=900)
-    log["phases"].append({"phase": "refine-done", "task_id": refine_id, "credits": refine_done.get("consumed_credits"), "result": {k: v for k, v in refine_done.items() if k != "model_urls"}})
+    model_done = poll_task(model_id, studio_key, "MODEL", timeout_sec=900)
+    output = model_done["output"]
+    log["phases"].append({"phase": "model-done", "task_id": model_id, "credits": model_done.get("consumed_credits"), "face_count": output.get("face_count")})
 
-    # Save refined thumbnail + GLB
-    refined_thumb = refine_done.get("thumbnail_url")
-    if refined_thumb:
+    # Save thumbnail + GLB
+    thumb_url = output.get("thumbnail_url")
+    if thumb_url:
         path = CASE_STUDY_DIR / "03-refined-thumbnail.png"
-        size = download(refined_thumb, path)
-        print(f"  refined thumbnail: {path.name} ({size:,} bytes)", flush=True)
+        size = download(thumb_url, path)
+        print(f"  thumbnail: {path.name} ({size:,} bytes)", flush=True)
         # Also copy as the engine-side preview
-        download(refined_thumb, ASSET_3D_DIR / "cosmo-preview.png")
+        download(thumb_url, ASSET_3D_DIR / "cosmo-preview.png")
 
-    refined_glb_url = (refine_done.get("model_urls") or {}).get("glb")
-    if refined_glb_url:
-        refined_glb_path = CASE_STUDY_DIR / "04-refined.glb"
-        size = download(refined_glb_url, refined_glb_path)
-        print(f"  refined GLB: {refined_glb_path.name} ({size:,} bytes)", flush=True)
-        log["refined_glb_size"] = size
+    glb_path = CASE_STUDY_DIR / "04-refined.glb"
+    size = download(output["model_urls"]["glb"], glb_path)
+    print(f"  GLB: {glb_path.name} ({size:,} bytes)", flush=True)
+    log["refined_glb_size"] = size
 
-    # === PHASE 3: VERIFICATION GATE ===
-    # We log the refined task ID and stop here so a human (or follow-up call)
-    # can either: (a) approve -> run rig+anim, or (b) reject -> regen with new seed.
-    log["refine_task_id"] = refine_id
-    log["preview_task_id"] = preview_id
+    # === VERIFICATION GATE ===
+    # We log the task ID and stop here so a human (or follow-up call)
+    # can either: (a) approve -> run rig+anim, or (b) reject -> run again.
+    log["model_task_id"] = model_id
 
-    # === PHASE 4: AUTO-RIG + ANIMATION ===
-    # Meshy Studio combined endpoint: /openapi/v2/rigging or /animate
-    print("\n=== PHASE 3: Auto-rig + Animation library ===", flush=True)
+    # === PHASE 2: AUTO-RIG ===
+    print("\n=== PHASE 2: Auto-rig ===", flush=True)
     # Meshy Studio rigging endpoint
     rig_payload = {
-        "input_task_id": refine_id,
+        "input_task_id": model_id,
         "height_meters": 1.4,  # small kid-alien
-        "skeleton_type": "humanoid",
+        "skeleton_template": "meshyrig",  # v2 defaults to Mixamo bone names
     }
     try:
         rig_res = post(f"{MESHY_API_BASE}/rigging", rig_payload, studio_key)
-        rig_id = rig_res.get("result")
+        rig_id = rig_res.get("id")
         if rig_id:
             print(f"Rig task: {rig_id}", flush=True)
             log["phases"].append({"phase": "rig-submit", "task_id": rig_id, "payload": rig_payload})
-            # Rigging uses a different polling endpoint
-            rig_url = f"{MESHY_API_BASE}/rigging/{rig_id}"
+            rig_url = f"{MESHY_API_BASE}/tasks/{rig_id}"
             start = time.time()
             while True:
                 elapsed = time.time() - start
@@ -275,8 +232,8 @@ def main():
                 print(f"  [RIG] {rstatus} progress={rprog}% elapsed={int(elapsed)}s", flush=True)
                 if rstatus == "SUCCEEDED":
                     rig_done = rig_status_res
-                    log["phases"].append({"phase": "rig-done", "task_id": rig_id, "result": {k: v for k, v in rig_done.items() if k != "model_urls"}})
-                    rigged_glb = (rig_done.get("model_urls") or {}).get("glb")
+                    log["phases"].append({"phase": "rig-done", "task_id": rig_id, "credits": rig_done.get("consumed_credits")})
+                    rigged_glb = rig_done["output"].get("rigged_character_glb_url")
                     if rigged_glb:
                         rig_path = CASE_STUDY_DIR / "05-rigged.glb"
                         size = download(rigged_glb, rig_path)

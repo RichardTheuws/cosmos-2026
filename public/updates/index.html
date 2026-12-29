@@ -206,6 +206,31 @@
     <article class="update" data-reveal>
       <div class="update__card">
         <div class="update__header">
+          <span class="update__version">v2.10.9</span>
+          <span class="update__date">2026-12-29</span>
+          <h2 class="update__title">12-29 — Meshy scripts on API v2</h2>
+        </div>
+        <div class="update__body">
+          <div class="update__tags">
+          <span class="tag tag--change">Wijziging</span>
+          <span class="tag tag--fix">Fix</span>
+          </div>
+        <h3>CHANGED</h3>
+        <ul class="update__highlights">
+          <li><strong>3D scripts</strong> (<code>sprint15a</code>, <code>sprint16b</code>, <code>sprint17a</code>) create models and rigs through Meshy API v2 and read tasks from <code>/openapi/v2/tasks/&lt;id&gt;</code>. Meshy stops API v1 on 2027-03-15. Art styles, negative prompts and the separate refine step no longer exist there; the two attempts per sprint now differ only in polygon count.</li>
+          <li><strong>Paths</strong>: these scripts find the project folder and the <code>.env</code> next to it by themselves.</li>
+        </ul>
+<h3>REMOVED</h3>
+        <ul class="update__highlights">
+          <li><code>submit_refine</code> in <code>sprint16b/_lib.py</code>: nothing used it, and its endpoint is going away.</li>
+        </ul>
+        </div>
+      </div>
+    </article>
+
+    <article class="update" data-reveal>
+      <div class="update__card">
+        <div class="update__header">
           <span class="update__version">v2.10.8</span>
           <span class="update__date">2026-11-10</span>
           <h2 class="update__title">11-10 — Oude verwijzingen uit de werkdocumenten</h2>

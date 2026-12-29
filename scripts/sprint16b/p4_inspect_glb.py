@@ -62,7 +62,6 @@ if __name__ == '__main__':
             continue
         info = parse_glb(glb_path)
         info['label'] = entry['label']
-        info['art_style'] = entry['art_style']
         info['target_polycount'] = entry['target_polycount']
         info['consumed_credits'] = entry.get('consumed_credits')
         inspections.append(info)

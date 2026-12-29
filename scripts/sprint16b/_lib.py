@@ -1,12 +1,11 @@
 """
 Sprint 16B — Meshy Studio direct API helpers (Cosmo 3D rebuild from LoRA hero).
 
-Endpoints (validated 2026-05 in Sprint 15A):
-- POST /openapi/v1/image-to-3d         (image-to-3d, single-pass)
-- POST /openapi/v1/image-to-3d/refine  (texture refine on existing task)
-- GET  /openapi/v1/image-to-3d/{task}  (poll status)
+Endpoints (Meshy API v2; v1 stops on 2027-03-15):
+- POST /openapi/v2/image-to-3d   (image-to-3d, single-pass)
+- GET  /openapi/v2/tasks/{task}  (poll status, also for tasks created on v1)
 
-Auth: Authorization: Bearer $MESHY_STUDIO_API_KEY  (~/Documents/games/.env).
+Auth: Authorization: Bearer $MESHY_STUDIO_API_KEY  (.env next to this repo).
 """
 from __future__ import annotations
 import json
@@ -15,14 +14,14 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 
-ROOT = Path('/Users/richardtheuws/Documents/games/cosmos-cosmic-adventure-2026')
+ROOT = Path(__file__).resolve().parents[2]
 LOG_DIR = ROOT / 'scripts/sprint16b/_logs'
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def load_env() -> dict:
     env = {}
-    with open(Path.home() / 'Documents/games/.env') as f:
+    with open(ROOT.parent / '.env') as f:
         for line in f:
             line = line.strip()
             if not line or line.startswith('#') or '=' not in line:
@@ -35,9 +34,9 @@ def load_env() -> dict:
 ENV = load_env()
 MESHY_KEY = ENV.get('MESHY_STUDIO_API_KEY')
 FAL_KEY = ENV.get('FAL_AI_KEY')
-assert MESHY_KEY, 'MESHY_STUDIO_API_KEY missing from ~/Documents/games/.env'
+assert MESHY_KEY, f'MESHY_STUDIO_API_KEY missing from {ROOT.parent}/.env'
 
-MESHY_BASE = 'https://api.meshy.ai/openapi'
+MESHY_BASE = 'https://api.meshy.ai/openapi/v2'
 
 
 def _headers() -> dict:
@@ -101,51 +100,28 @@ def upload_to_fal(path: Path) -> str:
     return file_url
 
 
-def submit_image_to_3d(image_url: str, art_style: str = 'realistic',
+def submit_image_to_3d(image_url: str,
                         target_polycount: int = 22000,
-                        texture_resolution: int = 2048,
-                        symmetry_mode: str = 'auto',
-                        ai_model: str | None = None) -> str:
+                        texture_resolution: str = '2k',
+                        ai_model: str = 'meshy-7.5') -> str:
     """Submit Meshy Studio image-to-3D job; returns task_id."""
     body = {
         'image_url': image_url,
-        'art_style': art_style,
+        'ai_model': ai_model,
         'should_remesh': True,
         'should_texture': True,
+        'texture_model': 'meshy-7',
         'enable_pbr': True,
-        'symmetry_mode': symmetry_mode,
         'target_polycount': target_polycount,
         'texture_resolution': texture_resolution,
     }
-    if ai_model:
-        body['ai_model'] = ai_model
-    res = http_post_json(f'{MESHY_BASE}/v1/image-to-3d', _headers(), body, timeout=90)
-    return res['result']
-
-
-def submit_refine(input_task_id: str, texture_prompt: str,
-                  texture_resolution: int = 2048) -> str:
-    """Submit refine pass with texture prompt; returns new task_id.
-
-    NOTE: Meshy v1 image-to-3d does NOT have a separate refine endpoint;
-    we use text-to-3d-style refine via texture prompt by submitting another
-    image-to-3d with the prior task's textured-mesh as base if API supports.
-    Fallback: use the texture-only re-bake endpoint if available.
-    """
-    # Try the documented refine route first
-    body = {
-        'preceding_task_id': input_task_id,
-        'enable_pbr': True,
-        'texture_resolution': texture_resolution,
-        'texture_prompt': texture_prompt,
-    }
-    res = http_post_json(f'{MESHY_BASE}/v1/image-to-3d', _headers(), body, timeout=90)
-    return res['result']
+    res = http_post_json(f'{MESHY_BASE}/image-to-3d', _headers(), body, timeout=90)
+    return res['id']
 
 
 def poll_task(task_id: str, label: str = 'task',
               max_polls: int = 200, sleep_s: float = 10.0) -> dict | None:
-    url = f'{MESHY_BASE}/v1/image-to-3d/{task_id}'
+    url = f'{MESHY_BASE}/tasks/{task_id}'
     last = ''
     for i in range(max_polls):
         try:
