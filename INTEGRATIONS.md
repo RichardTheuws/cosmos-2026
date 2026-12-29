@@ -37,7 +37,7 @@ If you find a cheaper, faster, or higher-quality alternative for any service bel
 - **What we used it for**: Sprint 15A first 3D Zorp via image-to-3D. The result had a broken auto-rig (alien anatomy too non-humanoid) which led to v1.5.x rig-melt → Wave 20 hybrid rebuild.
 - **Pricing model**: per-task, ~$0.20/image-to-3D run.
 - **Status**: not currently in active use. CosmoV2 (Wave 20) replaced the GLB approach with primitive skeleton + decals.
-- **API key**: `MESHY_API_KEY` in `~/Documents/games/.env` — kept for future Universe authors who want to use it.
+- **API key**: `MESHY_STUDIO_API_KEY` in `~/Developer/games/.env` — kept for future Universe authors who want to use it.
 - **Memory file**: `~/.claude/projects/.../memory/shared/reference_meshy_pipeline.md`.
 
 ### Cloudflare — CDN + cache purge
